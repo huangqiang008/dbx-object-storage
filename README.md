@@ -1,6 +1,6 @@
 # 对象存储 / Object Storage
 
-[![Version](https://img.shields.io/badge/version-1.4.4-blue)](https://github.com/huangqiang008/dbx-object-storage/releases)
+[![Version](https://img.shields.io/badge/version-1.6.0-blue)](https://github.com/huangqiang008/dbx-object-storage/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 > DBX 插件：通用对象存储浏览器。一个插件同时支持阿里云 OSS 原生与 S3 兼容协议（MinIO、AWS S3、Cloudflare R2、腾讯 COS、华为 OBS、Backblaze B2 等）。
@@ -53,6 +53,7 @@
 - **本地下载**：sidecar 流式下载到本机（支持任意大小），不占用 webview 内存；下载中断自动保留断点（`.part` + 元数据），重试同一对象从断点续传（etag/size 校验，对象已变化则整段重来）
 - **下载保留目录层级**：批量下载按对象 key 的相对路径落盘（自动建子目录），与上传方向（保留 `webkitRelativePath` 层级）对称——往返一趟结构不散，且不同前缀下的同名对象不再互相改名
 - **STS 临时凭证**：连接表单可填 STS Token（与临时 AK/SK 成对下发），阿里云走 `oss.SecurityToken`、S3 走 `credentials.SessionToken`；留空即长期密钥，行为不变。Token 与 Secret 同属凭据，只在勾选「记住 Secret」时才落盘
+- **AI / MCP 工具（v1.6.0）**：向 DBX 内置 AI 与外置 `dbx-mcp` server 贡献 12 个对象存储工具（列举 / 搜索 / 读取 / 元数据 / 预签名 / 写入 / 复制 / 移动 / 删除 / 递归删目录）。只读工具免审批直接执行，写类逐次审批，删除 / 移动 / 递归删除为 `full` 级高风险操作需确认。连接级 `object_prefix` 与 `read_only` 在驱动 / handler 层硬约束，AI 无法越权；会话按宿主注入的 `connectionId` 隔离，多连接不串味。详见下方「AI / MCP 接入」
 - **体验细节**：中英双语跟随宿主、明暗主题跟随宿主、面包屑导航、名称前缀过滤、图标化文件类型
 - **凭据安全**：AccessKeySecret **默认不落盘**，重开需重输；也可勾选「在本机记住 Secret」由用户显式取舍（明文写入本机插件存储，仅本插件可读）。推荐做法是由宿主统一管理连接（`manifest.json` 的 connection-provider 声明 `binding: "secret"`，凭据经 `context.connection.connection_secrets` 下发，由宿主安全托管，无需插件自己存）
 
@@ -71,9 +72,75 @@
 
 三个约束：
 
-- `engines.dbx` 为 `>=0.6.21`——这是宿主 Rust 侧 `PluginContribution` 枚举首次包含 `Command` / `Menus` 变体的版本（v0.6.20 及更早遇到未知 contribution type 会导致整个 manifest 反序列化失败，**插件会被判不兼容，连新建连接里都找不到**）。不要把门槛抬到实际不需要的更高版本：宿主的兼容性检查会过滤掉 `compatibility.compatible === false` 的插件的全部贡献，包括连接提供者。
+- `engines.dbx` 为 `>=0.6.57`——v0.6.21 是宿主 `PluginContribution` 枚举加入 `Command` / `Menus` 的版本，v1.6.0 又加了 `mcp` 贡献（2026-09-28 引入、2026-10-27 补齐 call safety），门槛随之抬高。低于门槛的宿主遇到未知 contribution type 会整份 manifest 反序列化失败，**插件被判不兼容，连新建连接里都找不到**。这是为 MCP 接入付出的兼容性代价：宿主的兼容性检查会过滤掉 `compatibility.compatible === false` 插件的全部贡献。
 - 插件快捷栏的「显示 / 隐藏」设置面板是 v0.6.24 之后才逐步完善的；0.6.21~0.6.23 的宿主能正常加载插件并使用新建连接，只是没有那个开关。
 - 从快捷图标打开时宿主不下发连接上下文，工作台会停在本机记住的连接表单（需点「连接」）；使用宿主托管连接时，请照旧从连接树打开，凭据由宿主注入。
+
+## AI / MCP 接入（v1.6.0）
+
+插件通过 `mcp` 贡献把对象存储能力暴露给 AI，两条通路：
+
+- **DBX 内置 AI**：插件中心启用本插件后，Agent 模式自动获得工具（前提是连接处于打开状态）。
+- **外部 AI 客户端**（codex / Claude Code / openCode 等）：在宿主 **设置 → MCP → Capabilities** 里启用本插件并选定访问上限（read / read & write / full），随后这些工具出现在 `dbx-mcp` server 上，AI 客户端按宿主提供的 MCP 地址接入即可。**未在此处授权的工具不会暴露**，插件中心的总开关也不会自动打开外部通路。
+
+工具分两组（`browse` / `mutate`）：
+
+| 组 | 工具 | 访问级别 |
+|---|---|---|
+| browse | `oss_list_buckets` / `oss_list` / `oss_stat` / `oss_read_text` / `oss_search` / `oss_presign` | read，免审批 |
+| mutate | `oss_put_text` / `oss_copy` / `oss_set_meta` | write，逐次审批 |
+| mutate | `oss_move` / `oss_delete` / `oss_delete_prefix` | full，需确认 |
+
+几个使用边界：
+
+- `oss_read_text` 单次最多 64KB、按 UTF-8 返回；二进制对象返回 base64 并标注。`oss_search` 单次只扫 `max_results` 个对象（≤200），时间恒定在一次列举；未扫完返回 `truncated:true` + `next_marker`，把它作为 `marker` 继续调用即可拿全，直到 `truncated:false`。截断页会明确提示「未找到不代表不存在」，避免 AI 误判。已知完整 key 用 `oss_stat`（精确 O(1)）、已知目录用 `oss_list` 指定 prefix，只有模糊关键词才用 `oss_search`。
+- 写入 / 删除走与 UI 完全相同的 handler：只读连接一律拒绝，`read_only` 不是前端限制而是后端硬边界。
+- 连接级「对象前缀」在驱动层加 / 剥 key，AI 无法用 `../` 或空前缀越出授权子目录。
+- 会话按宿主注入的 `connectionId` 隔离。从命令行侧调用时，宿主会在每次调用的 `arguments` 里注入绑定连接 ID 和解析后的 `lifecycle`（含临时密钥），插件据此建会话，不复用也不泄露其他连接的凭据。
+- 门槛：需要 DBX >= 0.6.57 才能解析 `mcp` 贡献；老版本宿主会把整份 manifest 判为不兼容。
+
+### 外部 AI 客户端配置
+
+外部通路走 DBX 官方的 `@dbx-app/mcp-server`（Rust 二进制，独立分发，装 DBX 不会自动装它）。它读取 DBX 桌面端的连接与授权状态，所以使用前要满足三个前提：**DBX 桌面端正在运行**、**目标 OSS 连接已建立**、**已在设置里授权本插件的工具**。
+
+Claude Code / Cursor / Windsurf（项目根 `.mcp.json`）：
+
+```json
+{
+  "mcpServers": {
+    "dbx": { "command": "npx", "args": ["-y", "@dbx-app/mcp-server"] }
+  }
+}
+```
+
+Codex CLI（`~/.codex/config.toml`，或用 `codex mcp add dbx -- npx -y @dbx-app/mcp-server`）：
+
+```toml
+[mcp_servers.dbx]
+command = "npx"
+args = ["-y", "@dbx-app/mcp-server"]
+startup_timeout_sec = 20
+```
+
+openCode（`opencode.json`，新版为 `mcp.servers`；旧版直接放在 `mcp` 下）：
+
+```json
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "servers": {
+      "dbx": { "type": "local", "command": ["npx", "-y", "@dbx-app/mcp-server"] }
+    }
+  }
+}
+```
+
+两个常见的坑：
+
+- **Windows 便携版**必须给 MCP server 指数据目录，指向 `DBX.exe` 旁边那个含 `dbx.db` 的 `data` 目录，否则读不到连接和授权状态。在对应配置的 `env`（Codex 用 `[mcp_servers.dbx.env]`）里加 `DBX_DATA_DIR=<绝对路径>`。
+- 工具名带前缀：宿主会把 `oss_list` 暴露成类似 `browser__oss_list` 的名字，AI 里按实际发现到的名字调用即可。
+
+装好后在客户端里用 `/mcp`（Codex）或 `opencode mcp list` 确认 server 已连接；列表里应能看到 `oss_*` 工具。DBX Web / Docker 部署改用 `DBX_WEB_URL`（+ 必要时 `DBX_WEB_PASSWORD`），见 DBX 主仓库 README 的 MCP 章节。
 
 ## 连接配置
 
@@ -85,6 +152,7 @@
 | Region | 仅 S3 兼容需要时填写，留空自动探测 |
 | Path Style | 自建 MinIO 建议勾选（以路径寻址） |
 | Bucket | 留空则根目录列出全部存储桶 |
+| 对象前缀 | 可选。如 `team/a/`，只访问该子目录。适用于 RAM 子账号仅授权 bucket 内某个文件夹（否则从 bucket 根列举会报 `The bucket you access does not belong to you.`）。所有列举/上传/下载/删除/预览都限制在此前缀内；留空 = 整个 bucket |
 | STS Token | 可选。使用 STS 临时凭证时填写（与临时 AK/SK 成对下发）；留空 = 长期密钥 |
 | 分页大小 | 每页列取对象数（10–1000，默认 200） |
 | 自定义 CA 证书 | 可选。粘贴服务端 CA 的 PEM 文本，用于校验私有 CA 签发的 HTTPS 端点（优先于「跳过校验」） |

@@ -136,6 +136,8 @@
       // 临时凭证与长期 AK 成对使用：填了 token 就必须同时有临时 AK/SK。
       sessionToken: OB.els.fStsToken ? OB.els.fStsToken.value.trim() : "",
       bucket: OB.els.fBucket.value.trim(),
+      // 对象前缀：后端统一规范化（补尾斜杠 / 拒绝 ..），这里只做 trim。
+      objectPrefix: OB.els.fObjectPrefix ? OB.els.fObjectPrefix.value.trim() : "",
       region: OB.els.fRegion ? OB.els.fRegion.value.trim() : "",
       pathStyle: !!(OB.els.fPathStyle && OB.els.fPathStyle.checked),
       // 只读模式：勾选后本连接的所有写操作（上传/新建/改名/删除）被拒绝。
@@ -181,6 +183,7 @@
       provider: cfg.provider,
       endpoint: cfg.endpoint,
       bucket: cfg.bucket,
+      objectPrefix: cfg.objectPrefix,
       accessKeyId: cfg.accessKeyId,
       // Secret 仅在用户显式勾选「在本机记住」时才落盘（明文，仅本插件可读）。
       // 未勾选时写入空串而非省略字段：省得下次读到残留的旧 secret 造成误判。
@@ -357,6 +360,7 @@
     OB.els.fSk.value = cfg.accessKeySecret || "";
     if (OB.els.fStsToken) OB.els.fStsToken.value = cfg.sessionToken || "";
     OB.els.fBucket.value = cfg.bucket || "";
+    if (OB.els.fObjectPrefix) OB.els.fObjectPrefix.value = cfg.objectPrefix || "";
     if (OB.els.fRegion) OB.els.fRegion.value = cfg.region || "";
     if (OB.els.fPathStyle) OB.els.fPathStyle.checked = !!cfg.pathStyle;
     if (OB.els.fReadOnly) OB.els.fReadOnly.checked = !!cfg.readOnly;

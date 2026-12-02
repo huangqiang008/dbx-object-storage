@@ -3,13 +3,13 @@
   "manifest_version": 1,
   "id": "com.object.browser",
   "name": "Object Storage",
-  "version": "1.4.4",
+  "version": "1.6.0",
   "publisher": "huangqiang",
   "description": "Browse and read/write Alibaba Cloud OSS, MinIO and other S3-compatible object storage, with large-directory pagination and list virtualization.",
   "icon": "assets/plugin.svg",
   "source": "https://github.com/huangqiang008/dbx-object-storage",
   "homepage": "https://github.com/huangqiang008/dbx-object-storage",
-  "engines": { "dbx": ">=0.6.21", "host_api": "1" },
+  "engines": { "dbx": ">=0.6.57", "host_api": "1" },
   "permissions": ["host.workbench", "host.storage", "host.events", "host.filesystem"],
   "entrypoints": {
     "ui": { "root": "ui", "entry": "ui/index.html" },
@@ -66,6 +66,11 @@
         },
         { "key": "bucket", "label": "Bucket", "type": "text", "binding": "config", "required": false },
         {
+          "key": "object_prefix", "label": "对象前缀（子目录）", "type": "text", "binding": "config",
+          "required": false,
+          "description": "只访问该前缀下的对象。适用于 RAM 子账号仅被授权 bucket 内某个文件夹的场景；留空表示整个 bucket。"
+        },
+        {
           "key": "read_only", "label": "只读模式", "type": "boolean", "binding": "config",
           "required": false, "default": false,
           "description": "开启后该连接仅可浏览、预览与下载，上传/改名/删除等写操作一律被拒绝。适合生产桶或共享存储。"
@@ -121,6 +126,30 @@
           "order": 100
         }
       ]
+    },
+    {
+      "type": "mcp",
+      "id": "com.object.browser.mcp",
+      "description": "List, read, search and manage objects in OSS / S3-compatible storage.",
+      "external_tools": true,
+      "toolsets": [
+        { "id": "browse", "title": "Browse and read", "description": "List, search, read and share objects" },
+        { "id": "mutate", "title": "Write and manage", "description": "Write, copy, move and delete objects" }
+      ],
+      "tools": {
+        "oss_list_buckets": { "toolset": "browse", "access": "read" },
+        "oss_list": { "toolset": "browse", "access": "read" },
+        "oss_stat": { "toolset": "browse", "access": "read" },
+        "oss_read_text": { "toolset": "browse", "access": "read" },
+        "oss_search": { "toolset": "browse", "access": "read" },
+        "oss_presign": { "toolset": "browse", "access": "read" },
+        "oss_put_text": { "toolset": "mutate", "access": "write" },
+        "oss_copy": { "toolset": "mutate", "access": "write" },
+        "oss_set_meta": { "toolset": "mutate", "access": "write" },
+        "oss_move": { "toolset": "mutate", "access": "full" },
+        "oss_delete": { "toolset": "mutate", "access": "full" },
+        "oss_delete_prefix": { "toolset": "mutate", "access": "full" }
+      }
     }
   ],
   "localizations": {
@@ -151,13 +180,18 @@
             "region": { "label": "Region" },
             "path_style": { "label": "Path Style", "description": "自建 MinIO 建议开启" },
             "bucket": { "label": "Bucket" },
+            "object_prefix": { "label": "对象前缀（子目录）", "description": "只访问该前缀下的对象；留空表示整个 bucket。" },
             "read_only": { "label": "只读模式", "description": "开启后该连接仅可浏览、预览与下载，所有写操作被拒绝。" },
             "skip_verify_tls": { "label": "跳过 TLS 证书校验", "description": "关闭服务端证书校验，仅用于自签/内网端点。会失去中间人攻击防护，请仅在可信网络使用。" },
             "ca_cert": { "label": "自定义 CA 证书（PEM）", "description": "粘贴服务端 CA 的 PEM 文本（优先于「跳过校验」，仍会验证证书链）。适用于私有 CA 签发的 HTTPS 端点。" }
           }
         },
         "com.object.browser.main": { "label": "对象存储" },
-        "com.object.browser.open": { "label": "对象存储", "description": "打开对象存储工作台" }
+        "com.object.browser.open": { "label": "对象存储", "description": "打开对象存储工作台" },
+        "com.object.browser.mcp": {
+          "label": "对象存储工具",
+          "description": "列举、搜索、读取和管理对象存储中的文件"
+        }
       }
     }
   }

@@ -82,12 +82,12 @@ test("新贡献有 zh-CN 本地化", () => {
   assert.ok(loc.contributions[cmdId].label);
 });
 
-test("engines.dbx 精确等于 0.6.21，不能抬高", () => {
-  // 宿主 Rust 侧 PluginContribution 枚举在 v0.6.21 才加入 Command / Menus 变体。
-  // 低于该版本：未知 contribution type → 整个 manifest 反序列化失败。
-  // 高于该版本：宿主把插件判 incompatible，listContributions() 会过滤掉全部贡献，
-  // 连「新建连接」对话框里的连接类型都会消失（0.6.2x 用户被误伤）。
-  assert.equal(manifest.engines.dbx, ">=0.6.21");
+test("engines.dbx 不低于 0.6.57（mcp 贡献的最低门槛）", () => {
+  // v0.6.21 加入 Command / Menus 变体；mcp contribution 与其工具桥在
+  // 2026-09-28 引入（feat(mcp): opt-in plugin tools），2026-10-27 补齐
+  // call safety。低于门槛的宿主会把整份 manifest 反序列化失败，因此必须抬高。
+  // 代价：低于门槛的用户会被判 incompatible，连「新建连接」类型都看不到。
+  assert.equal(manifest.engines.dbx, ">=0.6.57");
 });
 
 test("新建连接入口不受快捷入口影响：connection-provider 完整且仍绑定 workbench", () => {
@@ -104,6 +104,50 @@ test("新建连接入口不受快捷入口影响：connection-provider 完整且
   assert.ok(Array.isArray(p.fields) && p.fields.length > 0, "连接表单字段不能丢");
   assert.ok(p.fields.some((f) => f.key === "endpoint" && f.required), "endpoint 必填");
   assert.ok(p.fields.some((f) => f.key === "access_key_secret" && f.binding === "secret"), "Secret 必须走宿主密钥托管");
+  assert.ok(p.fields.some((f) => f.key === "object_prefix" && f.binding === "config"),
+    "对象前缀必须出现在宿主连接表单里，否则子目录授权的连接无法配置（issue #18）");
+});
+
+// MCP 贡献：宿主据此把工具暴露给内置 AI（ai_tools 默认 true）与外部 dbx-mcp
+//（external_tools）。外部暴露要求每个工具都声明 access，否则宿主静默不暴露。
+const mcp = () => byType("mcp")[0];
+
+test("mcp 贡献完整，外部工具逐个声明 access 且不越权", () => {
+  assert.equal(byType("mcp").length, 1, "manifest 最多允许一条 mcp 贡献");
+  const c = mcp();
+  assert.equal(c.id, "com.object.browser.mcp");
+  assert.ok(manifest.entrypoints && manifest.entrypoints.backend, "mcp 贡献要求 backend entrypoint");
+  assert.equal(c.external_tools, true, "不声明则 codex / Claude Code 接不到工具");
+
+  const toolsets = (c.toolsets || []).map((t) => t.id);
+  assert.ok(toolsets.length > 0);
+  for (const t of c.toolsets) {
+    assert.match(t.id, /^[a-z0-9][a-z0-9._-]*$/);
+    assert.ok(t.title);
+  }
+
+  const tools = c.tools || {};
+  const names = Object.keys(tools);
+  assert.ok(names.length >= 10, "工具声明不应少于 backend 清单");
+  assert.ok(names.length <= 64, "宿主限制最多 64 个工具声明");
+  for (const name of names) {
+    assert.match(name, /^[A-Za-z_][A-Za-z0-9_]{0,63}$/);
+    assert.ok(["read", "write", "full"].includes(tools[name].access), `${name} 缺 access`);
+    if (tools[name].toolset) {
+      assert.ok(toolsets.includes(tools[name].toolset), `${name} 引用了不存在的 toolset`);
+    }
+  }
+  for (const destructive of ["oss_delete", "oss_delete_prefix", "oss_move"]) {
+    assert.equal(tools[destructive].access, "full", `${destructive} 必须声明为 full`);
+  }
+});
+
+test("manifest 工具声明与 backend mcp/tool 清单逐项对齐", () => {
+  const go = fs.readFileSync(path.join(ROOT, "backend", "rpc_mcp.go"), "utf8");
+  const backendNames = [...go.matchAll(/Name:\s+"(oss_[a-z_]+)"/g)].map((m) => m[1]);
+  const declared = Object.keys(mcp().tools);
+  assert.deepEqual(backendNames.sort(), declared.sort(),
+    "manifest.tools 与 backend mcpToolList 不一致：多/少的工具会静默不可见或调用失败");
 });
 
 test("四处版本号一致（manifest / backend / UI BUILD / README 徽章）", () => {

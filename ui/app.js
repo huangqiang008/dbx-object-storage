@@ -24,6 +24,7 @@
       if (OB.els.fProvider.selectedIndex < 0) OB.els.fProvider.value = "s3"; // 旧值防御
       OB.els.fEndpoint.value = meta.endpoint || "";
       OB.els.fBucket.value = meta.bucket || "";
+      if (OB.els.fObjectPrefix) OB.els.fObjectPrefix.value = meta.objectPrefix || "";
       OB.els.fAk.value = meta.accessKeyId || "";
       // 回填记住的 Secret：仅当上次确实勾选过且存有值时才填。
       // 没有勾选或没存值时留空，由用户重输（宿主托管场景走下方 context 分支）。
@@ -63,6 +64,7 @@
       const ak = ec.access_key_id || c.accessKeyId || "";
       const sk = sec.access_key_secret || c.accessKeySecret || "";
       const bucket = ec.bucket || c.bucket || "";
+      const objectPrefix = ec.object_prefix || c.objectPrefix || "";
       const provider = ec.provider || c.provider || "aliyun";
       const region = ec.region || c.region || "";
       const pathStyle = String(ec.path_style || "").toLowerCase() === "true";
@@ -77,6 +79,7 @@
         if (OB.els.fProvider.selectedIndex < 0) OB.els.fProvider.value = "s3"; // 未知预设退回通用 S3
         OB.els.fEndpoint.value = endpoint;
         OB.els.fBucket.value = bucket;
+        if (OB.els.fObjectPrefix) OB.els.fObjectPrefix.value = objectPrefix;
         OB.els.fAk.value = ak;
         OB.els.fSk.value = sk;
         if (OB.els.fRegion) OB.els.fRegion.value = region;

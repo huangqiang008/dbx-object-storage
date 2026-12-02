@@ -93,6 +93,11 @@ type ConnConfig struct {
 	AccessKeyID     string     `json:"accessKeyId"`
 	AccessKeySecret string     `json:"accessKeySecret"`
 	Bucket          string     `json:"bucket"` // 可留空：留空时根目录列出全部存储桶
+	// ObjectPrefix 连接级对象前缀（issue #18）。RAM 子账号常被授权 bucket 内
+	// 某个子目录（如 team/a/*），从 bucket 根列举会 403。填此值后所有 key
+	// 由 prefixedDriver 自动加/剥前缀，UI 看到的仍是 bucket 内相对路径。
+	// 规范化后以 "/" 结尾；留空 = 不启用，行为与旧版一致。
+	ObjectPrefix    string     `json:"objectPrefix"`
 	Region          flexString `json:"region"` // 仅 s3：可选
 	PathStyle       bool       `json:"pathStyle"`
 
@@ -183,6 +188,9 @@ func parseConn(params json.RawMessage) (ConnConfig, *RPCError) {
 		if c.Bucket == "" {
 			c.Bucket = coerceString(ec["bucket"])
 		}
+		if c.ObjectPrefix == "" {
+			c.ObjectPrefix = coerceString(ec["object_prefix"])
+		}
 		// provider：宿主 lifecycle 形状下 external_config.provider 才是真实驱动标识。
 		// 顶层 provider 信封对象（{id, databaseType}）只用于宿主路由，不可作为 ConnConfig.Provider：
 		// flexString 会把对象解析成 envelope id，导致 external_config.provider 被忽略、
@@ -237,6 +245,18 @@ func parseConn(params json.RawMessage) (ConnConfig, *RPCError) {
 		if c.CACert == "" {
 			c.CACert = coerceString(flat["ca_cert"])
 		}
+		if c.ObjectPrefix == "" {
+			c.ObjectPrefix = coerceString(flat["object_prefix"])
+		}
+	}
+	// 对象前缀统一规范化：去首尾斜杠、补尾部斜杠、拒绝 .. 路径段。
+	// 必须在这里做而非装饰器里：装饰器只应在确有前缀时被构造。
+	if c.ObjectPrefix != "" {
+		norm, pe := normalizeObjectPrefix(c.ObjectPrefix)
+		if pe != nil {
+			return c, &RPCError{Code: -32602, Message: pe.Error()}
+		}
+		c.ObjectPrefix = norm
 	}
 	if c.Endpoint == "" || c.AccessKeyID == "" || c.AccessKeySecret == "" {
 		return c, &RPCError{Code: -32602, Message: "缺少必填项：端点 / Access Key ID / Secret"}
@@ -550,14 +570,20 @@ func (b baseDriver) pickBucket(name string) (string, error) {
 	return name, nil
 }
 
-// newDriver 按 provider 构造驱动实例。
+// newDriver 按 provider 构造驱动实例，并按连接配置套上对象前缀装饰器。
 func newDriver(cfg ConnConfig) (StorageDriver, error) {
+	var d StorageDriver
+	var err error
 	switch cfg.Provider {
 	case ProviderS3:
-		return newS3Driver(cfg)
+		d, err = newS3Driver(cfg)
 	default:
-		return newAliyunDriver(cfg)
+		d, err = newAliyunDriver(cfg)
 	}
+	if err != nil {
+		return nil, err
+	}
+	return newPrefixedDriver(d, cfg.ObjectPrefix), nil
 }
 
 // guessMime 按扩展名推断 MIME（驱动层公共工具）。

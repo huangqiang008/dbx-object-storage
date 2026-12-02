@@ -216,6 +216,10 @@ func dispatch(req Request) (interface{}, *RPCError) {
 		return handleTasksList(req.Params)
 	case "tasks/clear":
 		return handleTasksClear(req.Params)
+	case "mcp/tools":
+		return handleMCPTools(req.Params)
+	case "mcp/call":
+		return handleMCPCall(req.Params)
 	default:
 		return nil, &RPCError{Code: -32601, Message: "method not found: " + req.Method}
 	}

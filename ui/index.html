@@ -211,6 +211,11 @@
           <div class="fhelp" data-i18n="bucket.help">存储桶名称。留空则在连接根目录列出全部存储桶。</div>
         </div>
         <div class="frow">
+          <label data-i18n="field.objectPrefix">对象前缀（子目录）</label>
+          <div class="fctrl"><input id="fObjectPrefix" type="text" placeholder="team/a/" /></div>
+          <div class="fhelp" data-i18n="objectPrefix.help">只访问该前缀下的对象。适用于 RAM 子账号仅被授权 bucket 内某个文件夹的场景；留空表示整个 bucket。</div>
+        </div>
+        <div class="frow">
           <div class="fctrl">
             <label class="remember-line">
               <span id="fReadOnlyCk" class="switch" data-readonly="1" role="checkbox" aria-checked="false" tabindex="0"></span>
