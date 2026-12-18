@@ -931,7 +931,7 @@
     const el = document.activeElement;
     if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable)) return false;
     if (OB.inFloatingLayer(el)) return false;
-    for (const id of ["connectOverlay", "modal", "copyModal", "previewOverlay", "dirTreeModal", "renameModal", "metaModal", "filterModal", "tasksOverlay"]) {
+    for (const id of ["connectOverlay", "modal", "copyModal", "previewOverlay", "dirTreeModal", "renameModal", "metaModal", "detailModal", "filterModal", "tasksOverlay"]) {
       const n = $(id);
       if (n && !n.classList.contains("hidden")) return false;
     }

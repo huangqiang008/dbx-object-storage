@@ -980,3 +980,40 @@ test("面包屑：桶名 crumb 回桶根目录且只列对象，桶图标才进�
   assert.strictEqual(OB.state.bucket, "", "点桶图标应进全部存储桶");
   assert.ok(invocations.some((i) => i.method === "buckets/list"), "点桶图标应触发 ListBuckets");
 });
+
+test("对象详情弹窗打开时 Ctrl+C 不劫持浏览器原生复制（回归 issue #20）", async () => {
+  const { win, doc, registry } = loadUI();
+  await new Promise((r) => setTimeout(r, 50));
+  const OB = win.OB;
+
+  // 浏览器视图可见且有勾选文件：详情未打开时 Ctrl+C 会被批量剪贴板接管。
+  registry.get("browserView").classList.remove("hidden");
+  registry.get("connectOverlay").classList.add("hidden"); // 模拟已连接状态
+  OB.state.bucket = "bucket-a";
+  OB.state.sel = new Set(["a.txt"]);
+
+  const fireCtrlC = () => {
+    let prevented = false;
+    doc.dispatchEvent("keydown", {
+      key: "c",
+      ctrlKey: true,
+      metaKey: false,
+      shiftKey: false,
+      altKey: false,
+      repeat: false,
+      isComposing: false,
+      target: doc.body,
+      preventDefault: () => { prevented = true; },
+      stopPropagation: () => {},
+    });
+    return prevented;
+  };
+
+  // 对照组：证明测试事件确实打到了快捷键处理器。
+  assert.strictEqual(fireCtrlC(), true, "详情未打开时 Ctrl+C 应被快捷键接管");
+  assert.ok(OB.shared.clipboard, "快捷键应写入内部剪贴板");
+
+  // 详情弹窗打开后，同一个 Ctrl+C 必须放行给浏览器原生文本复制。
+  registry.get("detailModal").classList.remove("hidden");
+  assert.strictEqual(fireCtrlC(), false, "详情弹窗打开时不应阻止原生复制");
+});

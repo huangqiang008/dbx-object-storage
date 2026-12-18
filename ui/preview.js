@@ -1291,7 +1291,7 @@
   // 是否位于弹窗/浮层内（连接对话框、通用模态框、复制弹窗、下载浮窗）。
   // 这些层叠在列表之上，其中的输入框/按钮点击绝不能被当成“点了某一行”。
   OB.inFloatingLayer = function inFloatingLayer(el) {
-    return !!(el && el.closest && el.closest("#connectOverlay, #modal, #copyModal, #dlCard, #previewOverlay, #ctxMenu, #dirTreeModal, #renameModal, #metaModal, #filterModal"));
+    return !!(el && el.closest && el.closest("#connectOverlay, #modal, #copyModal, #dlCard, #previewOverlay, #ctxMenu, #dirTreeModal, #renameModal, #metaModal, #detailModal, #filterModal, #tasksOverlay"));
   };
 
   // 按坐标定位行：即使点击事件的目标不是 .row（被遮挡/落在容器上），也能根据 Y 坐标算出是哪一行。
