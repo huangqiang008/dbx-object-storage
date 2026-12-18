@@ -130,11 +130,12 @@
     {
       "type": "mcp",
       "id": "com.object.browser.mcp",
-      "description": "List, read, search and manage objects in OSS / S3-compatible storage.",
+      "description": "Browse and manage objects in OSS / S3-compatible storage and transfer local files.",
       "external_tools": true,
       "toolsets": [
         { "id": "browse", "title": "Browse and read", "description": "List, search, read and share objects" },
-        { "id": "mutate", "title": "Write and manage", "description": "Write, copy, move and delete objects" }
+        { "id": "mutate", "title": "Write and manage", "description": "Write, copy, move and delete objects" },
+        { "id": "transfer", "title": "Local file transfers", "description": "Upload and download files on the DBX host" }
       ],
       "tools": {
         "oss_list_buckets": { "toolset": "browse", "access": "read" },
@@ -146,6 +147,8 @@
         "oss_put_text": { "toolset": "mutate", "access": "write" },
         "oss_copy": { "toolset": "mutate", "access": "write" },
         "oss_set_meta": { "toolset": "mutate", "access": "write" },
+        "oss_upload_file": { "toolset": "transfer", "access": "full" },
+        "oss_download_file": { "toolset": "transfer", "access": "full" },
         "oss_move": { "toolset": "mutate", "access": "full" },
         "oss_delete": { "toolset": "mutate", "access": "full" },
         "oss_delete_prefix": { "toolset": "mutate", "access": "full" }
@@ -190,7 +193,7 @@
         "com.object.browser.open": { "label": "对象存储", "description": "打开对象存储工作台" },
         "com.object.browser.mcp": {
           "label": "对象存储工具",
-          "description": "列举、搜索、读取和管理对象存储中的文件"
+          "description": "浏览和管理存储对象，上传和下载本地文件"
         }
       }
     }

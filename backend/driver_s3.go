@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net/http"
 	"net/url"
 	"os"
 	"strings"
@@ -206,6 +207,11 @@ func (d *s3Driver) ListObjects(req ListReq) (ListPage, error) {
 		page.Items = append(page.Items, item)
 	}
 	return page, nil
+}
+
+func isS3ObjectMissing(err error) bool {
+	var e minio.ErrorResponse
+	return errors.As(err, &e) && e.StatusCode == http.StatusNotFound && (e.Code == "NoSuchKey" || e.Code == "NotFound")
 }
 
 func (d *s3Driver) Stat(bucket, path string) (ObjMeta, error) {

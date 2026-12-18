@@ -152,6 +152,28 @@ var mcpToolList = []mcpTool{
 		Annotations: mcpAnnotations("写入文本对象", false, false),
 	},
 	{
+		Name:        "oss_upload_file",
+		Description: "从 DBX 所在机器上传单个本地文件。仅上传用户指定的文件，默认检查并拒绝同名对象。",
+		InputSchema: mcpProps(map[string]interface{}{
+			"bucket":     mcpStringProp("桶名，留空用连接默认桶"),
+			"path":       mcpStringProp("目标对象 key，相对连接前缀，含文件名"),
+			"local_path": mcpStringProp("本地普通文件的绝对路径，限用户主目录或系统临时目录内"),
+			"mime":       mcpStringProp("MIME 类型，默认按本地文件扩展名推断"),
+			"overwrite":  map[string]interface{}{"type": "boolean", "description": "仅在用户明确同意覆盖同名对象时设为 true，默认 false"},
+		}, "path", "local_path"),
+		Annotations: mcpAnnotations("上传本地文件", false, true),
+	},
+	{
+		Name:        "oss_download_file",
+		Description: "下载单个完整对象到 DBX 所在机器，返回实际文件路径和字节数。允许只读连接下载，不覆盖已有文件。",
+		InputSchema: mcpProps(map[string]interface{}{
+			"bucket":     mcpStringProp("桶名，留空用连接默认桶"),
+			"path":       mcpStringProp("源对象 key，相对连接前缀，含文件名"),
+			"local_path": mcpStringProp("目标文件绝对路径，限用户主目录或系统临时目录内。省略时按对象文件名保存到默认下载目录"),
+		}, "path"),
+		Annotations: mcpAnnotations("下载到本地文件", false, false),
+	},
+	{
 		Name:        "oss_copy",
 		Description: "在同一桶内复制单个对象；目标已存在时报错，不覆盖。",
 		InputSchema: mcpProps(map[string]interface{}{
@@ -216,6 +238,8 @@ var mcpArgMapping = map[string]map[string]string{
 	"oss_search":        {"bucket": "bucket", "prefix": "prefix", "contains": "contains", "max_results": "maxResults", "marker": "marker"},
 	"oss_presign":       {"bucket": "bucket", "path": "path", "expires": "expires"},
 	"oss_put_text":      {"bucket": "bucket", "path": "path", "content": "content", "mime": "mime"},
+	"oss_upload_file":   {"bucket": "bucket", "path": "path", "local_path": "localPath", "mime": "mime", "overwrite": "overwrite"},
+	"oss_download_file": {"bucket": "bucket", "path": "path", "local_path": "localPath"},
 	"oss_copy":          {"bucket": "bucket", "from": "from", "to": "to"},
 	"oss_move":          {"bucket": "bucket", "from": "from", "to": "to"},
 	"oss_set_meta":      {"bucket": "bucket", "path": "path", "content_type": "contentType", "content_disposition": "contentDisposition", "cache_control": "cacheControl"},
@@ -529,6 +553,10 @@ func handleMCPCall(params json.RawMessage) (interface{}, *RPCError) {
 		}
 		b, _ := json.Marshal(wp)
 		result, rerr = handleObjectsWrite(b)
+	case "oss_upload_file":
+		result, rerr = mcpUploadFile(rpcParams)
+	case "oss_download_file":
+		result, rerr = mcpDownloadFile(rpcParams)
 	case "oss_copy":
 		result, rerr = handleObjectsCopy(rpcParams)
 	case "oss_move":
