@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -105,6 +106,12 @@ func (d *aliyunDriver) ListObjects(req ListReq) (ListPage, error) {
 		})
 	}
 	return page, nil
+}
+
+// OSS 的 HEAD 404 可能没有响应体，此时 SDK 只填 StatusCode。
+func isAliyunObjectMissing(err error) bool {
+	var e oss.ServiceError
+	return errors.As(err, &e) && e.StatusCode == http.StatusNotFound && (e.Code == "" || e.Code == "NoSuchKey")
 }
 
 func (d *aliyunDriver) Stat(bucket, path string) (ObjMeta, error) {

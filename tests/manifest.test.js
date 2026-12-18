@@ -140,6 +140,9 @@ test("mcp 贡献完整，外部工具逐个声明 access 且不越权", () => {
   for (const destructive of ["oss_delete", "oss_delete_prefix", "oss_move"]) {
     assert.equal(tools[destructive].access, "full", `${destructive} 必须声明为 full`);
   }
+  for (const transfer of ["oss_upload_file", "oss_download_file"]) {
+    assert.deepEqual(tools[transfer], { toolset: "transfer", access: "full" });
+  }
 });
 
 test("manifest 工具声明与 backend mcp/tool 清单逐项对齐", () => {

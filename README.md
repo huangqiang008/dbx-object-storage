@@ -53,7 +53,7 @@
 - **本地下载**：sidecar 流式下载到本机（支持任意大小），不占用 webview 内存；下载中断自动保留断点（`.part` + 元数据），重试同一对象从断点续传（etag/size 校验，对象已变化则整段重来）
 - **下载保留目录层级**：批量下载按对象 key 的相对路径落盘（自动建子目录），与上传方向（保留 `webkitRelativePath` 层级）对称——往返一趟结构不散，且不同前缀下的同名对象不再互相改名
 - **STS 临时凭证**：连接表单可填 STS Token（与临时 AK/SK 成对下发），阿里云走 `oss.SecurityToken`、S3 走 `credentials.SessionToken`；留空即长期密钥，行为不变。Token 与 Secret 同属凭据，只在勾选「记住 Secret」时才落盘
-- **AI / MCP 工具（v1.6.0）**：向 DBX 内置 AI 与外置 `dbx-mcp` server 贡献 12 个对象存储工具（列举 / 搜索 / 读取 / 元数据 / 预签名 / 写入 / 复制 / 移动 / 删除 / 递归删目录）。只读工具免审批直接执行，写类逐次审批，删除 / 移动 / 递归删除为 `full` 级高风险操作需确认。连接级 `object_prefix` 与 `read_only` 在驱动 / handler 层硬约束，AI 无法越权；会话按宿主注入的 `connectionId` 隔离，多连接不串味。详见下方「AI / MCP 接入」
+- **AI / MCP 工具**支持 DBX 内置 AI 和外置 `dbx-mcp` server。14 个工具涵盖对象浏览、搜索、分享、管理及本地文件上传和下载。各工具权限见下方「AI / MCP 接入」。
 - **体验细节**：中英双语跟随宿主、明暗主题跟随宿主、面包屑导航、名称前缀过滤、图标化文件类型
 - **凭据安全**：AccessKeySecret **默认不落盘**，重开需重输；也可勾选「在本机记住 Secret」由用户显式取舍（明文写入本机插件存储，仅本插件可读）。推荐做法是由宿主统一管理连接（`manifest.json` 的 connection-provider 声明 `binding: "secret"`，凭据经 `context.connection.connection_secrets` 下发，由宿主安全托管，无需插件自己存）
 
@@ -76,28 +76,47 @@
 - 插件快捷栏的「显示 / 隐藏」设置面板是 v0.6.24 之后才逐步完善的；0.6.21~0.6.23 的宿主能正常加载插件并使用新建连接，只是没有那个开关。
 - 从快捷图标打开时宿主不下发连接上下文，工作台会停在本机记住的连接表单（需点「连接」）；使用宿主托管连接时，请照旧从连接树打开，凭据由宿主注入。
 
-## AI / MCP 接入（v1.6.0）
+## AI / MCP 接入
 
 插件通过 `mcp` 贡献把对象存储能力暴露给 AI，两条通路：
 
 - **DBX 内置 AI**：插件中心启用本插件后，Agent 模式自动获得工具（前提是连接处于打开状态）。
 - **外部 AI 客户端**（codex / Claude Code / openCode 等）：在宿主 **设置 → MCP → Capabilities** 里启用本插件并选定访问上限（read / read & write / full），随后这些工具出现在 `dbx-mcp` server 上，AI 客户端按宿主提供的 MCP 地址接入即可。**未在此处授权的工具不会暴露**，插件中心的总开关也不会自动打开外部通路。
 
-工具分两组（`browse` / `mutate`）：
+工具按用途分为三组。
 
 | 组 | 工具 | 访问级别 |
 |---|---|---|
 | browse | `oss_list_buckets` / `oss_list` / `oss_stat` / `oss_read_text` / `oss_search` / `oss_presign` | read，免审批 |
 | mutate | `oss_put_text` / `oss_copy` / `oss_set_meta` | write，逐次审批 |
 | mutate | `oss_move` / `oss_delete` / `oss_delete_prefix` | full，需确认 |
+| transfer | `oss_upload_file` / `oss_download_file` | full，访问本地文件 |
 
 几个使用边界：
 
 - `oss_read_text` 单次最多 64KB、按 UTF-8 返回；二进制对象返回 base64 并标注。`oss_search` 单次只扫 `max_results` 个对象（≤200），时间恒定在一次列举；未扫完返回 `truncated:true` + `next_marker`，把它作为 `marker` 继续调用即可拿全，直到 `truncated:false`。截断页会明确提示「未找到不代表不存在」，避免 AI 误判。已知完整 key 用 `oss_stat`（精确 O(1)）、已知目录用 `oss_list` 指定 prefix，只有模糊关键词才用 `oss_search`。
-- 写入 / 删除走与 UI 完全相同的 handler：只读连接一律拒绝，`read_only` 不是前端限制而是后端硬边界。
+- 后端拒绝只读连接上的所有云端写操作，包括上传。只读连接可以下载，仍需给工具授予本地文件传输权限。
 - 连接级「对象前缀」在驱动层加 / 剥 key，AI 无法用 `../` 或空前缀越出授权子目录。
 - 会话按宿主注入的 `connectionId` 隔离。从命令行侧调用时，宿主会在每次调用的 `arguments` 里注入绑定连接 ID 和解析后的 `lifecycle`（含临时密钥），插件据此建会话，不复用也不泄露其他连接的凭据。
 - 门槛：需要 DBX >= 0.6.57 才能解析 `mcp` 贡献；老版本宿主会把整份 manifest 判为不兼容。
+
+### 本地文件传输
+
+在外部 MCP 中为 `transfer` 工具组启用 `full` 权限。每次调用传输一个文件，支持二进制。`local_path` 指向 **运行 DBX 插件的机器**，须为用户主目录或系统临时目录内的绝对文件路径。使用 Web 或 Docker 时，路径属于服务器或容器。授权前请核对本地文件、桶名和对象名。
+
+上传示例使用 `oss_upload_file`。默认按本地文件扩展名推断类型，可以指定 `mime`。若同名对象已存在，默认拒绝上传。经用户确认后可传 `"overwrite": true`。同名检查发生在上传前，请避免并发写入同一个 key。
+
+```json
+{"path":"reports/december.pdf","local_path":"C:/Users/Alice/Documents/december.pdf"}
+```
+
+下载示例使用 `oss_download_file`。省略 `local_path` 时按对象文件名保存到 `~/Downloads`。下载会自动创建缺少的子目录，遇到已有文件会报错，请改用其他文件名。
+
+```json
+{"path":"reports/december.pdf","local_path":"C:/Users/Alice/Downloads/report.pdf"}
+```
+
+两者的 `path` 均相对连接的对象前缀，省略 `bucket` 使用连接默认桶。成功后返回 `bucket`、`path`、`local_path` 和字节数 `size`。文件内容直接在插件和对象存储之间流式传输。调用同步等待传输完成，大文件可能超过宿主超时，此时请先检查目标是否已写入。
 
 ### 外部 AI 客户端配置
 
